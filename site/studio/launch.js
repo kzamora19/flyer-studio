@@ -30,7 +30,29 @@ function renderWorkspaceIdentity(identity) {
   account.hidden = !name || !role;
   if (account.hidden) account.open = false;
 }
+// Optional central candidate view. The protected editor never receives auth tokens,
+// a service secret, or an automatic replacement for the existing catalog price.
+function clearCentralPromotionPreview(){document.getElementById("central-promotion-preview")?.remove();}
+function showCentralPromotionPreview(registry){
+ clearCentralPromotionPreview();
+ if(!active||registry?.status!=="ok"||!Array.isArray(registry.offers)||!registry.offers.length)return;
+ const panel=document.createElement("details");panel.id="central-promotion-preview";
+ const summary=document.createElement("summary");
+ summary.textContent="Central promotion references ("+registry.offers.length+") — review only";
+ panel.append(summary);
+ const money=new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"});
+ for(const item of registry.offers.slice(0,50)){
+  const row=document.createElement("p");
+  const price=item.tag_price==null?"No Tag This amount":money.format(Number(item.tag_price));
+  row.textContent=String(item.description||"Promotion")+" · "+price+" · "+String(item.valid_from||"")+" to "+String(item.valid_to||"")+" · "+String(item.source_file||"")+", page "+String(item.source_page||"")+(item.price_conflict?" · Conflicting offers — review required":"");
+  panel.append(row);
+ }
+ const warning=document.createElement("p");
+ warning.textContent="These are internal source references, not approved advertising prices. The selected product and existing flyer price remain unchanged.";
+ panel.append(warning);mount.before(panel);
+}
 function lock(message){
+ clearCentralPromotionPreview();
  renderWorkspaceIdentity(null);
  active=false;checking=false;privateKey=null;sessionId='';challenge='';
  if(timer)clearInterval(timer);if(expiryTimer)clearTimeout(expiryTimer);
@@ -339,6 +361,7 @@ async function open(){
         return response.catalog;
       });
       if(active&&Date.now()<expiresAt){
+        showCentralPromotionPreview(catalog?.registry);
         if(catalog?.status==='ok'&&Array.isArray(catalog.products))
           channel.port1.postMessage({id:message.id,ok:true,value:{
             ok:true,products:catalog.products,total:catalog.total,
