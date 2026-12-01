@@ -83,7 +83,19 @@
    return operation("write",keyName,{format:"AES-GCM-v1",iv,
       encrypted:encrypted.buffer,updatedAt:Date.now()});
   }
-  return Object.freeze({
+  // Preserve invocation order within the authenticated recovery session.
+  // Encryption and IndexedDB callbacks can otherwise complete out of order.
+  // Separate accounts/record names are not serialized together.
+  const pending=new Map();
+  function ordered(recordKey,operation){
+   const name=id(recordKey),previous=pending.get(name)||Promise.resolve();
+   const next=previous.catch(()=>{}).then(operation);
+   pending.set(name,next);
+   const cleanup=()=>{if(pending.get(name)===next)pending.delete(name);};
+   next.then(cleanup,cleanup);
+   return next;
+  }
+  const api={
    cloudExport,cloudImport,
    async read(recordKey){
     const record=await operation("read",id(recordKey));
@@ -96,7 +108,9 @@
    },
    async write(recordKey,value){
     id(recordKey);
-    const plain=encoder.encode(JSON.stringify(value));
+    const json=JSON.stringify(value);
+    if(json===undefined)throw Error("Invalid project draft.");
+    const plain=encoder.encode(json);
     if(plain.byteLength>LIMIT)throw Error("Draft is too large to save locally.");
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,
@@ -104,6 +118,13 @@
     return operation("write",id(recordKey),{format:"AES-GCM-v1",iv,encrypted,updatedAt:Date.now()});
    },
    async delete(recordKey){return operation("delete",id(recordKey));},
+  };
+  return Object.freeze({
+   read:recordKey=>ordered(recordKey,()=>api.read(recordKey)),
+   write:(recordKey,value)=>ordered(recordKey,()=>api.write(recordKey,value)),
+   delete:recordKey=>ordered(recordKey,()=>api.delete(recordKey)),
+   cloudExport:(recordKey,options)=>ordered(recordKey,()=>api.cloudExport(recordKey,options)),
+   cloudImport:(recordKey,record,options)=>ordered(recordKey,()=>api.cloudImport(recordKey,record,options))
   });
  }
  window.MEGAFLYER_LOCAL_DRAFT_VAULT=Object.freeze({session});
