@@ -259,7 +259,7 @@ try{
  }));
  assert.deepEqual(powerPointers,{outer:'none',inner:'auto'});
  await checkEditorCentered('#powerModal','#powerModal .powerDialog','Studio+ Tools');
- await page.locator('#powerModal [data-power-tab="quality"]').click();
+ await page.locator('#powerButton-quality').click();
  await page.locator('#powerRunAudit').click();
  await page.locator('#powerAuditList').locator('p, .powerItem').first().waitFor();
  assert.ok(await page.locator('#powerAuditList').textContent());
