@@ -6936,7 +6936,8 @@ async function powerAudit(){
   list.replaceChildren();
   powerMsg('Checking flyer…');
   try{
-    const project=state;
+    const original=state,generation=reviewGeneration,project=structuredClone(state);
+    const stillCurrent=()=>state===original&&generation===reviewGeneration;
     const issues=collectReviewIssues(project).map(issue=>({title:issue.message,target:issue.target}));
     for(const offer of reviewOffers(project)){
       const key=skuKey(offer.sku);
@@ -6956,11 +6957,12 @@ async function powerAudit(){
       if(!size)issues.push({title:page.toUpperCase()+' banner could not be opened.',target});
       else if(size.width<1500||size.height<300)issues.push({title:page.toUpperCase()+' banner source is only '+size.width+' × '+size.height+' px. Sharper source recommended.',target});
     }
-    if(project!==state){powerMsg('The project changed. Run the quality check again.');return;}
+    if(!stillCurrent()){powerMsg('The project changed. Run the quality check again.');return;}
     if(!issues.length)list.append(powerEl('p',{text:'No issues found by the automated checks. Review the print preview before approval.'}));
     for(const issue of issues.slice(0,100)){
       const row=powerEl('div',{class:'powerItem'},[powerEl('span',{text:issue.title})]);
       if(issue.target)row.append(powerEl('button',{type:'button',text:'Review issue',onclick:()=>{
+        if(!stillCurrent()){list.replaceChildren();powerMsg('The project changed. Run the quality check again.');return;}
         powerClose();
         navigateReviewIssue(issue.target);
       }}));
