@@ -6929,33 +6929,45 @@ async function powerPTGBatch(){
 }
 async function powerImageSize(src){try{const im=await loadImage(src);return {width:im.naturalWidth||im.width,height:im.naturalHeight||im.height}}catch{return null}}
 async function powerAudit(){
-  const list=document.getElementById('powerAuditList');list.replaceChildren();powerMsg('Checking flyer…');
-  const issues=[];
-  for(const problem of preflight())issues.push({title:problem});
-  const seen=new Map();
-  for(const offer of state.offers){
-    const key=skuKey(offer.sku);if(seen.has(key))issues.push({title:'Duplicate barcode '+key+' appears in multiple cards',offer});else seen.set(key,offer);
-    if((offer.name||'').length>68)issues.push({title:'Very long product description: '+key+' — inspect printed size',offer});
-    if(!offer.photo)continue;
-    const img=await powerImageSize(offer.photo);
-    if(img&&(img.width<350||img.height<250))issues.push({title:'Low-resolution product photo '+key+' ('+img.width+' × '+img.height+')',offer});
-  }
-  for(const page of ['front','back']){
-    const img=headlineArtworkSource(state.campaign,page);if(!img)continue;
-    const size=await powerImageSize(img);
-    if(size&&(size.width<1500||size.height<300))issues.push({title:page.toUpperCase()+' banner source is only '+size.width+' × '+size.height+' px. Sharper source recommended.',page});
-  }
-  if(!issues.length)list.append(powerEl('p',{text:'No issues found by current automated checks. Review the actual print preview before approval.'}));
-  else for(const issue of issues.slice(0,100)){
-    const row=powerEl('div',{class:'powerItem'},[powerEl('span',{text:issue.title})]);
-    if(issue.offer)row.append(powerEl('button',{type:'button',text:'Open Card',onclick:()=>{
-      const placements=placement(state.offers,issue.offer.section).slots;
-      let index=placements.indexOf(issue.offer);if(index<0){powerMsg('This product is unplaced. Increase card capacity or move it.');return;}
-      powerClose();openCard(issue.offer.section,index+1);
-    }}));
-    list.append(row);
-  }
-  powerMsg('Audit complete: '+issues.length+' issue(s) found.');
+  const list=document.getElementById('powerAuditList');
+  const button=document.getElementById('powerRunAudit');
+  if(button.disabled)return;
+  button.disabled=true;
+  list.replaceChildren();
+  powerMsg('Checking flyer…');
+  try{
+    const project=state;
+    const issues=collectReviewIssues(project).map(issue=>({title:issue.message,target:issue.target}));
+    for(const offer of reviewOffers(project)){
+      const key=skuKey(offer.sku);
+      const index=placement(project.offers,offer.section,project.campaign).slots.indexOf(offer);
+      const target=index<0?{kind:'section',key:offer.section}:{kind:'card',key:offer.section,index};
+      if((offer.name||'').length>68)issues.push({title:'Very long product description: '+key+' — inspect printed size',target});
+      if(!offer.photo)continue;
+      const size=await powerImageSize(offer.photo);
+      if(!size)issues.push({title:'Product photo could not be opened: '+key,target});
+      else if(size.width<350||size.height<250)issues.push({title:'Low-resolution product photo '+key+' ('+size.width+' × '+size.height+')',target});
+    }
+    for(const page of reviewPages(project)){
+      const source=headlineArtworkSource(project.campaign,page);
+      if(!source)continue;
+      const size=await powerImageSize(source);
+      const target={kind:'campaign',sub:'artwork',page};
+      if(!size)issues.push({title:page.toUpperCase()+' banner could not be opened.',target});
+      else if(size.width<1500||size.height<300)issues.push({title:page.toUpperCase()+' banner source is only '+size.width+' × '+size.height+' px. Sharper source recommended.',target});
+    }
+    if(project!==state){powerMsg('The project changed. Run the quality check again.');return;}
+    if(!issues.length)list.append(powerEl('p',{text:'No issues found by the automated checks. Review the print preview before approval.'}));
+    for(const issue of issues.slice(0,100)){
+      const row=powerEl('div',{class:'powerItem'},[powerEl('span',{text:issue.title})]);
+      if(issue.target)row.append(powerEl('button',{type:'button',text:'Review issue',onclick:()=>{
+        powerClose();
+        navigateReviewIssue(issue.target);
+      }}));
+      list.append(row);
+    }
+    powerMsg('Audit complete: '+issues.length+' issue(s) found.'+(issues.length>100?' Showing the first 100.':''));
+  }finally{button.disabled=false;}
 }
 async function powerExportCurrentPDF(){
   const button=document.getElementById('powerExportSide');button.disabled=true;
@@ -6992,7 +7004,7 @@ function initPowerTools(){
       <section id="powerTab-ptg" hidden><h3>Smart PTG Batch Import</h3><p id="powerPTGState"></p><p>Paste up to 20 barcodes. Prices that could be ambiguous remain blank for manual review; the importer never guesses a promotional price.</p><label>Destination section <select id="powerBatchSection"></select></label><label>Barcodes (one per line, or separated by commas) <textarea id="powerBarcodes" rows="6" placeholder="0000123456\n0000123457"></textarea></label><button type="button" id="powerBatchGo">Find and import products</button><pre id="powerBatchLog" class="powerAudit"></pre></section>
       <section id="powerTab-photos" hidden><h3>Approved Photo Library</h3><p>Reuse an image you have explicitly saved. Photos remain local to this browser until cloud storage is connected.</p><div class="powerRow"><button type="button" id="powerPhotoSave">Save Current Card Photo</button><label>Filter <input id="powerPhotoFilter" placeholder="Model or barcode"></label></div><div id="powerPhotoList"></div><div class="powerRow"><button type="button" id="powerExportLibrary">Download Photo &amp; Template Library</button><label>Import Library <input id="powerImportLibrary" type="file" accept=".json,application/json"></label></div></section>
       <section id="powerTab-templates" hidden><h3>Reusable Flyer Templates</h3><p>Save layout, text styles, and section settings as a template without copying products or uploaded photos.</p><div class="powerRow"><label>Template name <input id="powerTemplateName" maxlength="80" placeholder="November Sale Layout"></label><button type="button" id="powerSaveTemplate">Save Current Layout</button></div><div id="powerTemplateList"></div></section>
-      <section id="powerTab-quality" hidden><h3>Pre-Print Quality Check</h3><p>Check duplicate barcodes, missing photos, price conflicts, hidden products, overflow, and low-resolution images.</p><div class="powerRow"><button type="button" id="powerRunAudit">Run Validation</button><button type="button" id="powerExportSide">Export Current Side PDF</button></div><div id="powerAuditList"></div></section>
+      <section id="powerTab-quality" hidden><h3>Pre-Print Quality Check</h3><p>Check the selected review sides for duplicate barcodes, missing or unreadable images, product details and layout overflow.</p><div class="powerRow"><button type="button" id="powerRunAudit">Run Validation</button><button type="button" id="powerExportSide">Export Current Side PDF</button></div><div id="powerAuditList"></div></section>
       <section id="powerTab-brands" hidden><h3>Official Brand Assets</h3><p>Approved reference artwork built into Flyer Studio and available on any device using this version. These images are not inserted into existing flyers automatically.</p>
         <div class="powerItem" style="display:block;max-width:380px">
           <strong>MEGA TechZone — Official Logo</strong>
