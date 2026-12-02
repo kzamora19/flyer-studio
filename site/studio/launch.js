@@ -30,7 +30,9 @@ function renderWorkspaceIdentity(identity) {
   account.hidden = !name || !role;
   if (account.hidden) account.open = false;
 }
+function observeEditor(state){document.documentElement.setAttribute("data-bl-health-editor",state);document.documentElement.setAttribute("data-bl-health-editor-at",String(Date.now()));}
 function lock(message){
+ observeEditor("restricted");
  renderWorkspaceIdentity(null);
  active=false;checking=false;privateKey=null;sessionId='';challenge='';
  if(timer)clearInterval(timer);if(expiryTimer)clearTimeout(expiryTimer);
@@ -104,7 +106,7 @@ async function check(){
    if(!active||Date.now()>=expiresAt)return;
    const result=await gateway(await signedRequest());
    if(!active)return;
-   recordAuth(result);renderWorkspaceIdentity(result.workspaceIdentity);warnIfExpiring();
+   recordAuth(result);renderWorkspaceIdentity(result.workspaceIdentity);observeEditor("verified");warnIfExpiring();
   });
  }catch{lock('PTG access has expired, been revoked, or cannot be verified. Open the Studio again from PTG.');}
  finally{checking=false;}
@@ -453,7 +455,7 @@ async function open(){
   },{once:true});
   // The original response has passed SHA-256 verification. Apply the local
   // presentation overlay without modifying authorization or sandbox flags.
-  frame.srcdoc=withCatalogRelay(deviceLayout.apply(data.html));mount.replaceChildren(frame);active=true;status.hidden=true;
+  frame.srcdoc=withCatalogRelay(deviceLayout.apply(data.html));mount.replaceChildren(frame);active=true;observeEditor("verified");status.hidden=true;
   setupCloud(vault);
   if(window.BRANCHLINE_CENTRAL_DRIVE){
     void window.BRANCHLINE_CENTRAL_DRIVE.setup({
