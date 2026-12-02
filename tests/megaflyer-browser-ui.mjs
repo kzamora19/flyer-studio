@@ -259,14 +259,14 @@ try{
  }));
  assert.deepEqual(powerPointers,{outer:'none',inner:'auto'});
  await checkEditorCentered('#powerModal','#powerModal .powerDialog','Studio+ Tools');
+ // Toolbar remains usable behind the nonblocking Studio+ panel.
+ await page.locator('#back').click();
+ assert.equal(await page.locator('#back').getAttribute('aria-pressed'),'true');
  await page.locator('#powerButton-quality').click();
  await page.locator('#powerRunAudit').click();
  await page.locator('#powerAuditList').locator('p, .powerItem').first().waitFor();
  assert.ok(await page.locator('#powerAuditList').textContent());
 
- // Toolbar remains usable behind the nonblocking Studio+ panel.
- await page.locator('#back').click();
- assert.equal(await page.locator('#back').getAttribute('aria-pressed'),'true');
  await page.locator('#powerClose').click();
  await page.locator('#front').click();
 
